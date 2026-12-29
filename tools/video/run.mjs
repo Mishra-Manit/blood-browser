@@ -83,7 +83,7 @@ try {
   const file = join(dir,'video.js');
   await writeFile(file, source);
   const scripts = [process.env.AGENT_BROWSER_INIT_SCRIPTS, file].filter(Boolean).join(',');
-  const test = spawn(command,args,{stdio:'inherit',env:{...process.env, AGENT_BROWSER_INIT_SCRIPTS:scripts}});
+  const test = spawn(command,args,{stdio:'inherit',env:{...process.env, AGENT_BROWSER_INIT_SCRIPTS:scripts, BLOOD_VIDEO_ORIGIN:new URL(endpoint).origin}});
   const [code] = await once(test,'exit');
   process.exitCode = code ?? 1;
 } finally {

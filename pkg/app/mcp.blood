@@ -53,14 +53,7 @@ priv fn tool_config(args:Vec<str>) -> CdpConfig needs { std.sys.Host } fails { A
                     opts.allow.push(base.own(name))
                 }
             }
-            "--allow-origin" => {
-                let site = std.url.parse(v) ?? fail bad("Expected an exact origin, such as https://shop.example")
-                if !(site.scheme is "http" | "https" | "ws" | "wss") || !site.userinfo.is_empty() || site.path != "/" || site.query.is_some() || site.fragment.is_some() {
-                    fail bad("Use an exact origin without credentials, path, query or fragment.")
-                }
-                if origins.len() >= 128 { fail bad("At most 128 allowed origins") }
-                origins.push(site.origin())
-            }
+            "--allow-origin" => add_origin(mut origins, v)?
             "--secret" | "--secret-service" => {
                 if !pipe { fail bad("secrets require local standard I/O") }
                 if k == "--secret-service" && std.os.target() != .Linux { fail bad("--secret-service is available only on Linux") }

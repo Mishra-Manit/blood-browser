@@ -205,6 +205,18 @@ browser.quit()
 
 </details>
 
+### Restrict a DevTools server
+
+```sh
+blood-browser serve --cdp --allow-origin http://localhost:3000 --allow-origin ws://localhost:3000
+```
+
+Repeat `--allow-origin` for each permitted HTTP(S) or WebSocket origin. Scheme and port matter.
+This limits page requests and redirects, disables file navigation and downloads, and keeps
+explicit file inputs available to the trusted automation client. Leave the option out for
+the standard upstream behavior. Keep the DevTools endpoint private. The rule applies to
+this browser server only.
+
 ### Matrix screenshots on one Blood server
 
 Use a Playwright connection to the same Blood server as agent-browser. The helper opens

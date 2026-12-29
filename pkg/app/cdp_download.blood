@@ -71,6 +71,10 @@ pub fn Cdp.end_download(mut c: Cdp, guid: str, body: [u8]) {
 
 /// The navigation `id` turned out to be a file: keep its body for the client.
 priv fn nav_download(mut c: Cdp, mut p: web.Page, id: u64, head: net.Head, url: str) {
+    if c.config.web_only {
+        p.host.io.send(.Cancel(net.ReqId { raw: id }))
+        return
+    }
     let guid = c.fresh_id()
     c.begin_download(guid, url, suggested_name(head, url, ""))
     p.host.io.tap.bodies = true
@@ -80,6 +84,7 @@ priv fn nav_download(mut c: Cdp, mut p: web.Page, id: u64, head: net.Head, url: 
 /// Links with `download` that were followed since the last turn.
 priv fn link_downloads(mut c: Cdp, mut p: web.Page) {
     let links = std.mem.take(mut p.host.tools.downloads)
+    if c.config.web_only { return }
     for l in links {
         let guid = c.fresh_id()
         if l.2 is .Some(b) {
@@ -140,6 +145,7 @@ priv fn tell_downloads(mut f: Front, ctx: u64, method: str, params: str) needs {
 }
 
 priv fn front_download(mut f: Front, ctx: u64, v: std.json.Value) needs { std.sys.Host, Sys } {
+    if f.cfg.page.web_only { return }
     let guid = j_str(v, "guid")
     let rules = std.json.Value.parse(f.contexts[ctx].downloads) ?? .Null
     let behavior = j_str(rules, "behavior")

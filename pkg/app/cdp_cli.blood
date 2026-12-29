@@ -50,9 +50,18 @@ priv fn request_block(value: str) -> net.RequestBlock fails { ApiError } {
     net.RequestBlock { host, method, dest }
 }
 
+priv fn add_origin(mut origins: Vec<str>, value: str) fails { ApiError } {
+    let site = std.url.parse(value) ?? fail bad("Expected an exact origin, such as https://shop.example")
+    if !(site.scheme is "http" | "https" | "ws" | "wss") || site.host.is_empty() || !site.userinfo.is_empty() || site.path != "/" || site.query.is_some() || site.fragment.is_some() {
+        fail bad("Use an exact origin without credentials, path, query or fragment.")
+    }
+    if origins.len() >= 128 { fail bad("At most 128 allowed origins") }
+    origins.push(site.origin())
+}
+
 /// Only these launch switches also consume a value in the next argument.
 priv fn launch_takes_value(name: str) -> bool {
-    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb"
+    name is "--allow-origin" | "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb"
 }
 
 /// Chrome's flags that mean something here. The many others it takes are accepted and ignored: launchers
@@ -96,6 +105,11 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
             "--remote-debugging-address" | "--host" => c.host = if value == "localhost" { "127.0.0.1" } else { value.replace("[", "").replace("]", "") }
             "--token" => c.token = value
             "--max-clients" => c.max_clients = number_in(name, value, 65_536)?
+            "--allow-origin" => {
+                if !serve || !cdp_mode || webdriver_mode { fail bad("--allow-origin requires serve --cdp") }
+                add_origin(mut c.page.allow_origins, value)?
+                c.page.web_only = true
+            }
             "--block-request" => {
                 if c.page.block_requests.len() >= 128 { fail bad("At most 128 request rules") }
                 c.page.block_requests.push(request_block(value)?)
