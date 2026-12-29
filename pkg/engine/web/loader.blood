@@ -124,7 +124,7 @@ priv fn frames_between(h: Host, doc: u32) -> Vec<str> {
 }
 
 /// Start a request whose events the loader handles.
-pub fn Host.request(mut h: Host, move req: net.Request, move what: Load, frame_blob: bool = false) -> net.ReqId {
+pub fn Host.request(mut h: Host, move req: net.Request, move what: Load, frame_blob: bool = false, from_link: bool = false) -> net.ReqId {
     // Document URLs may already have been replaced by navigate(); only the
     // captured inherited state describes the initiating client.
     if (what is .Document && h.view.secure_context) || (!(what is .Document) && mixed_client(h).starts_with("https:")) { req.chain.secure_context = true }
@@ -162,6 +162,9 @@ pub fn Host.request(mut h: Host, move req: net.Request, move what: Load, frame_b
     }
     if h.css_pictures { req.from_css = true }
     let timing = timing_request(h, req)
+    // A declared preload is initiated by the link, regardless of its destination.
+    // Parser lookahead instead represents the script or image it discovered.
+    if from_link && !timing.initiator.is_empty() { timing.initiator = "link" }
     let reg = service_route(mut h,req)
     let id = if h.active >= MAX_OPEN || !csp_request(mut h, req, what) { refuse_request(mut h) } else if reg != NO_SLOT { service_request(mut h,reg,move req) } else if req.url.starts_with("blob:") { blob_request(mut h, req, frame_blob) } else { h.io.start(move req) }
     timing_start(mut h, id.raw, move timing)

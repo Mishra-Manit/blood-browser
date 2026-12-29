@@ -238,9 +238,12 @@ try {
 ```
 
 Navigation waits for DOMContentLoaded. In `ready`, wait for the actual data, images or
-interaction result being proved and throw on a wrong account or redirect. A slow unrelated
+interaction result being proved and throw or return false on a wrong account or redirect. A slow unrelated
 image need not block the check. Navigation failures, uncaught page errors and failed checks
-reject the group. Inspect `failedResponses` for HTTP errors observed before capture.
+reject the group. Inspect `failedResponses` for HTTP errors observed through capture.
+Each entry gives the status, path without query parameters and the resource timing
+initiator when unambiguous. A `link` may be a preload. Verify the actual interaction
+and check the server logs before deciding how to handle the failed request.
 Results follow input order. Shared accounts can still change the same server data.
 Run `node tests/smoke/matrix.mjs "$BLOOD_CDP_URL"` against a dedicated test server.
 

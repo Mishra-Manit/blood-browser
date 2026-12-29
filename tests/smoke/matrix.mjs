@@ -35,7 +35,19 @@ try {
   const [diagnostic] = await captureMatrix(browser, [{
     url, ready: page => page.evaluate(async () => { await fetch('/missing?detail=private'); })
   }]);
-  assert.deepEqual(diagnostic.failedResponses, [{ status: 404, path: '/missing' }]);
+  assert.deepEqual(diagnostic.failedResponses, [{ status: 404, path: '/missing', initiator: 'fetch' }]);
+  const [preload] = await captureMatrix(browser, [{
+    url, ready: page => page.evaluate(() => new Promise(resolve => {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'script';
+      link.href = '/missing';
+      link.onerror = () => resolve();
+      document.head.appendChild(link);
+    }))
+  }]);
+  assert.deepEqual(preload.failedResponses, [{ status: 404, path: '/missing', initiator: 'link' }]);
+  await assert.rejects(captureMatrix(browser, [{ url, ready: () => false }]), /View 1: Readiness/);
   await assert.rejects(captureMatrix(browser, [{
     url, ready: page => page.evaluate(() => {
       const script = document.createElement('script');
