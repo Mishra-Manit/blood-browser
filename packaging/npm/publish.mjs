@@ -52,9 +52,13 @@ export async function publishAll(version, read = metadata, upload = publish, { n
     return true;
   };
 
-  for (const name of packages) {
+  // Check every local artifact before the first irreversible upload.
+  const artifacts = packages.map(name => {
     const file = 'npm/' + name.slice(1).replaceAll('/', '-') + '-' + version + '.tgz';
     const expected = 'sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64');
+    return { name, file, expected };
+  });
+  for (const { name, file, expected } of artifacts) {
     let visible = false;
     try {
       visible = await verify(name, expected);

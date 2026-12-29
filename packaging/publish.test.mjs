@@ -247,3 +247,13 @@ test('Publish workflow gates on the durable completed-publication ref and suppor
     }
   }
 });
+
+test('a missing launcher prevents all platform uploads', async t => {
+  sandbox(t);
+  mkdirSync('npm');
+  for (const platform of ['win32-x64', 'linux-x64', 'linux-arm64', 'darwin-arm64']) {
+    writeFileSync('npm/context-dot-dev-blood-browser-' + platform + '-0.1.2.tgz', platform);
+  }
+  const unexpected = () => assert.fail('contacted the registry before checking all tarballs');
+  await assert.rejects(publishAll('0.1.2', unexpected, unexpected), { code: 'ENOENT' });
+});
