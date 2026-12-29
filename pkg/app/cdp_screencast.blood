@@ -70,14 +70,23 @@ priv fn cast_tick(mut c: Cdp, mut p: web.Page) -> u64 needs { std.tasks.Tasks } 
     if c.casts.is_empty() { return std.u64.MAX }
     let now = std.perf.now_ns()
     if !c.frames[0].seen.commit { return now + CAST_GAP }
-    let marks = page_marks(mut p)
+    // Acknowledgements and page events can arrive just before a frame is due.
+    // Keep that deadline instead of sleeping another full interval each time.
+    let next = now + CAST_GAP
+    let marks: Option<u64> = .None
     for i in 0..c.casts.len() {
         let x: view Cast = c.casts[i]
-        if x.waiting >= x.most || now < x.at + CAST_GAP { continue }
-        if x.sent > 0 && x.marks == marks && now < x.at + CAST_LOOK { continue }
-        cast_one(mut c, mut p, i, marks)
+        if x.waiting >= x.most { continue }
+        if now < x.at + CAST_GAP {
+            next = std.num.min(next, x.at + CAST_GAP)
+            continue
+        }
+        if marks.is_none() { marks = .Some(page_marks(mut p)) }
+        let current = marks ?? 0
+        if x.sent > 0 && x.marks == current && now < x.at + CAST_LOOK { continue }
+        cast_one(mut c, mut p, i, current)
     }
-    now + CAST_GAP
+    next
 }
 
 priv fn cast_one(mut c: Cdp, mut p: web.Page, i: u64, marks: u64) needs { std.tasks.Tasks } {
@@ -93,9 +102,9 @@ priv fn cast_one(mut c: Cdp, mut p: web.Page, i: u64, marks: u64) needs { std.ta
     if c.casts[i].height > 0.0 { fit = std.f64.min(fit, c.casts[i].height / (size.h * was).to_f64()) }
     p.host.o.scale = was * fit.to_f32()
     let clip = base.Rect { x: p.host.view.scroll.x, y: p.host.view.scroll.y, w: size.w, h: size.h }
+    c.casts[i].at = std.perf.now_ns()
     let shot = try screenshot(mut p, clip, false)
     p.host.o.scale = was
-    c.casts[i].at = std.perf.now_ns()
     c.casts[i].marks = marks
     let raster.Bitmap { w, h, px } = match move shot { .Ok(m) => move m, .Err(_) => return }
     let hash = std.bytes.load_u64_le(std.hash.blake3(px), 0)

@@ -205,6 +205,31 @@ browser.quit()
 
 </details>
 
+### Short video checks on a local test server
+
+This fork includes an opt-in adapter for agent-browser. Ordinary sessions leave it off.
+Use Node 22+, FFmpeg and a fresh Blood session. The command must open, exercise and close the session
+before it exits. Use the exact origin the page will open.
+
+```sh
+node tests/smoke/video.mjs /path/to/blood-browser
+node tools/video/run.mjs http://localhost:3001 bash my-local-video-test.sh
+```
+
+The first command starts its own Blood server and tests synthetic clips. The second passes an init
+script to the command via `AGENT_BROWSER_INIT_SCRIPTS`. As usual, select Blood through the
+agent-browser wrapper or set `AGENT_BROWSER_CDP` to the port of a running Blood server.
+
+The adapter overrides video methods in the test page. It reads the actual same-origin file or VOD
+segments, pipes their bytes to a loopback FFmpeg helper and displays decoded frames through the
+video poster. Call `play()` or `load()` explicitly. Check the pixels with `drawImage(video, ...)`
+after a frame callback or seek. Only use trusted local fixtures. One silent clip at a time, up to
+10 seconds and 8 MiB, sampled at 6 fps and scaled to fit 320 × 180. Use a fast-start MP4, WebM,
+or an unencrypted HLS media playlist with up to 16 MPEG-TS segments.
+
+This checks player controls and frame changes. Use Chromium for native playback, audio, precise
+timing, hls.js, adaptive streaming and production delivery.
+
 ## Docker
 
 ```sh
@@ -218,7 +243,7 @@ Connect to `ws://127.0.0.1:9222/?token=secret`. Pick your own token, and never o
 
 It's early, and it's moving fast. Not there yet:
 
-- **Audio and video** don't play.
+- **Native audio and video** are unavailable. The [local video adapter](#short-video-checks-on-a-local-test-server) is for tests only.
 - **Sites that block bots** will block this one too. It gives its own name and doesn't hide.
 - **Very heavy web apps** can be slow.
 - **Windows x64** has an experimental [native CLI build](#windows-x64). For the full CLI use WSL or Docker. Intel Macs can use Docker.
