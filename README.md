@@ -205,6 +205,54 @@ browser.quit()
 
 </details>
 
+### Matrix screenshots on one Blood server
+
+Use a Playwright connection to the same Blood server as agent-browser. The helper opens
+one to four independent contexts, waits for each view's checks, then requests all PNGs
+together. It closes only those contexts. It does not copy a logged-in tab. Supply each
+view's own Playwright storage state when needed. Run this from your test project with
+`@playwright/test` installed, using the endpoint from `agent-browser get cdp-url`.
+
+```js
+import { chromium } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
+import { captureMatrix } from './tools/matrix.mjs';
+
+const browser = await chromium.connectOverCDP(process.env.BLOOD_CDP_URL);
+try {
+  const widths = [390, 768, 1024, 1440];
+  const shots = await captureMatrix(browser, widths.map(width => ({
+    url: 'http://localhost:3001/projects',
+    viewport: { width, height: 900 },
+    async ready(page) {
+      await page.getByRole('button', { name: 'New project' }).waitFor({ timeout: 10000 });
+    }
+  })));
+  for (const [i, { png, failedResponses }] of shots.entries()) {
+    if (failedResponses.length) throw Error(JSON.stringify(failedResponses));
+    await writeFile('projects-' + widths[i] + '.png', png);
+  }
+} finally {
+  await browser.close();
+}
+```
+
+Navigation waits for DOMContentLoaded. In `ready`, wait for the actual data, images or
+interaction result being proved and throw on a wrong account or redirect. A slow unrelated
+image need not block the check. Navigation failures, uncaught page errors and failed checks
+reject the group. Inspect `failedResponses` for HTTP errors observed before capture.
+Results follow input order. Shared accounts can still change the same server data.
+Run `node tests/smoke/matrix.mjs "$BLOOD_CDP_URL"` against a dedicated test server.
+
+### Linux VM images
+
+After installing fonts, run `tools/prepare-fonts.sh /path/to/blood-browser` once while
+building the image, as the browser user with its normal HOME and XDG_CACHE_HOME. Keep
+the generated `blood-browser/fonts.idx` under that user's cache root in the image.
+Blood validates installed file paths, sizes and modification times on startup. This
+avoids scanning every installed font on the first page of each VM. It needs no
+network service or recurring job. Running it before every test moves the cost into setup.
+
 ### Short video checks on a local test server
 
 This fork includes an opt-in adapter for agent-browser. Ordinary sessions leave it off.
