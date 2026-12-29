@@ -93,7 +93,7 @@ export async function publishAll(version, read = metadata, upload = publish, { n
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const env = process.env;
   if (env.GITHUB_REPOSITORY !== 'context-dot-dev/blood-browser' || env.GITHUB_REF !== 'refs/heads/main' ||
-      env.GITHUB_EVENT_NAME !== 'push' || !env.ACTIONS_ID_TOKEN_REQUEST_URL) {
+      !['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) || !env.ACTIONS_ID_TOKEN_REQUEST_URL) {
     throw new Error('Publishing requires the main branch GitHub Actions OIDC job');
   }
   await publishAll(process.argv[2]);
