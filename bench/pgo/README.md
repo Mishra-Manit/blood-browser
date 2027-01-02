@@ -10,8 +10,10 @@ ThinLTO lets small functions of one package be inlined in another. Blood
 paths are hot. `train.mjs` collects it on public material only: 500 pages of
 the generated corpus, React, Vue, jQuery and lodash mounted under a generated
 stylesheet of 3,000 rules with forced reads, `tests/bench/rows.html`, and the
-JavaScript kernels. It fails when one of its own pages reports an error. No
-recordings take part.
+JavaScript kernels. Four local workspace pages also upload synthetic files,
+open menus and replace rows at different viewport widths. They must reach
+the final layout before the render deadline. The trainer fails on script
+errors and uses no recordings.
 
 An old profile stays useful: functions are matched by name, and those that
 changed since are compiled without it (Blood prints how many). Make a new one

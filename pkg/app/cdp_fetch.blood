@@ -240,6 +240,8 @@ priv fn fetch_command(mut c: Cdp, mut p: web.Page, session: u32, cmd: i64, metho
     if method == "Fetch.continueRequest" && v.get_view("postData") is .Some(data) {
         let encoded = data.as_str() ?? fail cdp_params("postData must be a base64 string")
         req.body = from_base64(encoded)?
+        req.disk_parts = []
+        req.blob_upload = false
     }
     match method {
         "Fetch.getResponseBody" | "Fetch.takeResponseBodyAsStream" => {

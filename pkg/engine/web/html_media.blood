@@ -53,6 +53,7 @@ pub fn TimeRanges_start(mut rt: js.Runtime, i: u32) -> f64 needs { jsjit.RunGene
 pub fn TimeRanges_end(mut rt: js.Runtime, i: u32) -> f64 needs { jsjit.RunGenerated } fails { js.Throw } { let _ = i; fail html_error(mut rt, "IndexSizeError") }
 
 pub struct HtmlMedia {
+    pub has_audio_source: bool = false
     pub volume: f64 = 1.0
     pub muted: bool = false
     pub pitch: bool = true
@@ -261,7 +262,7 @@ pub fn TextTrack_set_mode(mut rt: js.Runtime, this: Handle, value: TextTrackMode
 /// Metadata available without a decoder for a PCM WAV. Parsing is deliberately
 /// bounded to the supplied header bytes and accepts only complete, consistent
 /// RIFF/WAVE `fmt ` and `data` chunks.
-pub struct WavMetadata { pub duration: f64, pub channels: u16, pub sample_rate: u32 }
+pub struct WavMetadata { pub duration: f64, pub channels: u16, pub sample_rate: u32, pub offset: u64, pub frames: u32 }
 
 pub fn pcm_wav_metadata(bytes: [u8]) -> Option<WavMetadata> {
     if bytes.len() < 12 || bytes[..4] != b"RIFF" || bytes[8..12] != b"WAVE" { return .None }
@@ -270,6 +271,7 @@ pub fn pcm_wav_metadata(bytes: [u8]) -> Option<WavMetadata> {
     let at: u64 = 12
     let fmt: Option<u64> = .None
     let data: Option<u32> = .None
+    let offset: u64 = 0
     while at < end {
         if end - at < 8 { return .None }
         let size = std.bytes.load_u32_le(bytes, at + 4).to_u64()
@@ -280,6 +282,7 @@ pub fn pcm_wav_metadata(bytes: [u8]) -> Option<WavMetadata> {
             fmt = .Some(body)
         } else if bytes[at..at+4] == b"data" && data.is_none() {
             data = .Some(size.to_u32())
+            offset = body
         }
         at = body + size + (size & 1)
         if at > end { return .None }
@@ -293,7 +296,7 @@ pub fn pcm_wav_metadata(bytes: [u8]) -> Option<WavMetadata> {
     if std.bytes.load_u16_le(bytes, f) != 1 || std.bytes.load_u16_le(bytes, f + 14) != 16 { return .None }
     if channels == 0 || rate == 0 || align.to_u32() != channels.to_u32() * 2 ||
         byte_rate.to_u64() != rate.to_u64() * align.to_u64() || data_size % align.to_u32() != 0 { return .None }
-    .Some(WavMetadata { duration: data_size.to_f64() / byte_rate.to_f64(), channels, sample_rate: rate })
+    .Some(WavMetadata { duration: data_size.to_f64() / byte_rate.to_f64(), channels, sample_rate: rate, offset, frames: data_size / align.to_u32() })
 }
 
 priv fn media_request(mut h: Host, n: base.NodeId) {

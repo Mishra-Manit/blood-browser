@@ -10,7 +10,11 @@ pub struct AudioBuffer {
     pub sample_rate: f32 = 0.0
     pub views: Vec<js.Value> = []
 }
+/// Shared context state. Only the offline variant keeps scheduled sources.
 pub struct OfflineAudioContext {
+    pub state: str = "running"
+    pub since: u64 = 0
+    pub elapsed: u64 = 0
     pub channels: u32 = 0
     pub length: u32 = 0
     pub sample_rate: f32 = 0.0
@@ -19,7 +23,17 @@ pub struct OfflineAudioContext {
     pub sources: Vec<(Handle, js.Value)> = []
     pub rendered: bool = false
 }
-pub struct AudioDestinationNode { pub owner: js.Value = js.UNDEFINED }
+/// A shared arena owns the silent graph, including the gain parameter.
+pub struct AudioDestinationNode {
+    pub owner: js.Value = js.UNDEFINED
+    pub context: Handle = NO_HANDLE
+    pub value: f64 = 1.0
+    pub changes: Vec<GainChange> = []
+    pub param: Handle = NO_HANDLE
+    pub gain: js.Value = js.UNDEFINED
+    pub output: js.Value = js.NULL
+    pub element: js.Value = js.UNDEFINED
+}
 pub struct AudioBufferSourceNode {
     pub context: Handle = NO_HANDLE
     pub owner: js.Value = js.UNDEFINED
@@ -37,7 +51,7 @@ pub struct AudioBufferSourceNode {
 // Keep the graph alive only while its wrappers are reachable. Arena
 // handles alone don't keep objects from being collected and reused.
 pub fn AudioBuffer.trace(b: AudioBuffer, mut m: Trace) { for v in b.views { m.value(v) } }
-pub fn AudioDestinationNode.trace(d: AudioDestinationNode, mut m: Trace) { m.value(d.owner) }
+pub fn AudioDestinationNode.trace(d: AudioDestinationNode, mut m: Trace) { m.value(d.owner); m.value(d.gain); m.value(d.output); m.value(d.element) }
 pub fn AudioBufferSourceNode.trace(s: AudioBufferSourceNode, mut m: Trace) {
     m.value(s.owner)
     m.value(s.data)

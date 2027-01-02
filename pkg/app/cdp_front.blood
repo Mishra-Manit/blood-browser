@@ -163,6 +163,8 @@ priv struct CdpPageConfig {
     files: bool = true
     private_networks: bool = true
     allow_origins: Vec<str> = []
+    /// Restricted CDP keeps explicit file inputs but denies file navigation and downloads.
+    web_only: bool = false
     /// Trusted local operator setting, parsed only by `serve --cdp`; never from DevTools.
     memory_limit: u64 = js.PAGE_LIMIT
     settle_ms: u64 = 5000

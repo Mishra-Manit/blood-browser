@@ -177,7 +177,8 @@ priv fn fetch_start(mut rt: js.Runtime, h: Handle, move bytes: Vec<u8>) needs { 
 }
 
 pub fn WindowOrWorkerGlobalScope_fetch(mut rt: js.Runtime, input: RequestInfo, init: RequestInit) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } {
-    let h = Request_new(mut rt,input,init)?
+    let upload: Vec<u8> = []
+    let h = make_request(mut rt,input,init,true,mut upload)?
     let req = wrap_request(mut rt,h)
     let signal = unwrap(rt,Request_signal(rt,h))
     let sig = Handle { ix:signal.ix }
@@ -210,7 +211,7 @@ pub fn WindowOrWorkerGlobalScope_fetch(mut rt: js.Runtime, input: RequestInfo, i
         let ok = stream_native(mut rt,8,[req])
         let err = stream_native(mut rt,9,[req])
         let _ = rt.then(body,ok,err)
-    } else { fetch_start(mut rt,h,[])? }
+    } else { fetch_start(mut rt,h,move upload)? }
     p
 }
 

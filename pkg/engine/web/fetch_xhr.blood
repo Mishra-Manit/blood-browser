@@ -414,6 +414,7 @@ pub fn XMLHttpRequest_send(mut rt: js.Runtime, this: Handle, data: js.Value) nee
         }
     }
     let parts = std.mem.take(mut rt.host.network.body_files)
+    if !with_body || (doc.cls >= CLS_DOCUMENT && doc.cls <= CLS_DOCUMENT_END) { parts = .None }
     let blob_upload = parts.is_some()
     let req = net.Request { blob_upload,disk_parts:move parts ?? [],force_preflight,url:strip_fragment(rt.host.slots.xml_http_request.at[i].url),method:move method,
         headers:move headers,byte_fields:move byte_fields,body:move b,dest:.Xhr,mode:.Cors,credentials,stream:!sync,

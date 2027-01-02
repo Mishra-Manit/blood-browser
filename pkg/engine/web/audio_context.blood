@@ -1,0 +1,173 @@
+/// A silent destination follows the page clock and never opens a host device.
+namespace web
+
+pub fn AudioContext_new(mut rt: js.Runtime, options: AudioContextOptions) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } {
+    audio_rate(mut rt, options.sample_rate)?
+    let since = rt.host.page_now()
+    let h = add_offline_audio_context(mut rt, OfflineAudioContext { sample_rate: options.sample_rate, since })
+    rt.host.slots.offline_audio_context.cls[h.ix] = CLS_AUDIO_CONTEXT
+    h
+}
+pub fn AudioContext_sample_rate(rt: js.Runtime, this: Handle) -> f64 { rt.host.slots.offline_audio_context.at[this.ix].sample_rate.to_f64() }
+pub fn AudioContext_output_latency() -> f64 { 0.0 }
+pub fn AudioContext_base_latency() -> f64 { 0.0 }
+pub fn AudioContext_state(rt: js.Runtime, this: Handle) -> str { rt.host.slots.offline_audio_context.at[this.ix].state.clone() }
+priv fn elapsed_audio(c: OfflineAudioContext, now: u64) -> u64 {
+    if c.state == "running" { c.elapsed + now.saturating_sub(c.since) } else { c.elapsed }
+}
+pub fn AudioContext_current_time(rt: js.Runtime, this: Handle) -> f64 {
+    elapsed_audio(rt.host.slots.offline_audio_context.at[this.ix], rt.host.page_now()).to_f64() / 1000000000.0
+}
+pub fn AudioContext_get_output_timestamp(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = rt.new_object()
+    let context = AudioContext_current_time(rt, this)
+    let clock = Performance_now(rt)
+    win_put(mut rt, o, "contextTime", js.Value.num(context))
+    win_put(mut rt, o, "performanceTime", js.Value.num(clock))
+    o
+}
+priv fn transition_audio(mut rt: js.Runtime, this: Handle, state: str) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } {
+    let c = rt.host.slots.offline_audio_context.at[this.ix]
+    if c.state == "closed" { fail html_error(mut rt, "InvalidStateError") }
+    if c.state == state { return js.UNDEFINED }
+    let now = rt.host.page_now()
+    rt.host.slots.offline_audio_context.at[this.ix].elapsed = elapsed_audio(c, now)
+    rt.host.slots.offline_audio_context.at[this.ix].since = now
+    rt.host.slots.offline_audio_context.at[this.ix].state = base.own(state)
+    let _ = fire_event(mut rt, Ref { cls: CLS_AUDIO_CONTEXT, ix: this.ix }, "statechange", false, false, false)
+    js.UNDEFINED
+}
+pub fn AudioContext_suspend(mut rt: js.Runtime, this: Handle) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } { transition_audio(mut rt, this, "suspended")? }
+pub fn AudioContext_resume(mut rt: js.Runtime, this: Handle) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } { transition_audio(mut rt, this, "running")? }
+pub fn AudioContext_close(mut rt: js.Runtime, this: Handle) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } { transition_audio(mut rt, this, "closed")? }
+pub fn AudioContext_destination(mut rt: js.Runtime, this: Handle) -> Handle needs { jsjit.RunGenerated } {
+    OfflineAudioContext_destination(mut rt, this)
+}
+pub fn AudioContext_create_buffer(mut rt: js.Runtime, channels: i32, length: i32, rate: f32) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } {
+    OfflineAudioContext_create_buffer(mut rt, NO_HANDLE, channels, length, rate)?
+}
+
+pub fn AudioContext_create_gain(mut rt: js.Runtime, this: Handle) -> Handle needs { jsjit.RunGenerated } {
+    let owner = wrap_offline_audio_context(mut rt, this)
+    let param = add_audio_destination_node(mut rt, AudioDestinationNode { context: this, owner })
+    rt.host.slots.audio_destination_node.cls[param.ix] = CLS_AUDIO_PARAM
+    let gain = wrap_audio_destination_node(mut rt, param)
+    let h = add_audio_destination_node(mut rt, AudioDestinationNode { owner, param, gain })
+    rt.host.slots.audio_destination_node.cls[h.ix] = CLS_GAIN_NODE
+    h
+}
+pub fn GainNode_new(mut rt: js.Runtime, context: Handle, options: GainOptions) -> Handle needs { jsjit.RunGenerated } {
+    let h = AudioContext_create_gain(mut rt, context)
+    let param = GainNode_gain(rt, h)
+    AudioParam_set_value(mut rt, param, options.gain)
+    h
+}
+pub fn GainNode_gain(rt: js.Runtime, this: Handle) -> Handle { rt.host.slots.audio_destination_node.at[this.ix].param }
+pub fn GainNode_connect(mut rt: js.Runtime, this: Handle, destination: js.Value) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } {
+    let target = unwrap(rt, destination)
+    if target.cls != CLS_GAIN_NODE && target.cls != CLS_AUDIO_DESTINATION_NODE {
+        fail rt.type_error("Expected a gain or destination node")
+    }
+    if rt.host.slots.audio_destination_node.at[this.ix].owner != rt.host.slots.audio_destination_node.at[target.ix].owner {
+        fail html_error(mut rt, "InvalidAccessError")
+    }
+    rt.host.slots.audio_destination_node.at[this.ix].output = destination
+    destination
+}
+pub fn GainNode_disconnect(mut rt: js.Runtime, this: Handle) { rt.host.slots.audio_destination_node.at[this.ix].output = js.NULL }
+
+pub struct GainChange { pub at: f64, pub value: f64, pub ramp: bool }
+pub fn AudioParam_value(rt: js.Runtime, this: Handle) -> f64 {
+    let a: view AudioDestinationNode = rt.host.slots.audio_destination_node.at[this.ix]
+    let now = AudioContext_current_time(rt, a.context)
+    let value = a.value
+    let at = 0.0
+    for e in a.changes {
+        if e.at > now {
+            if e.ramp { return value + (e.value - value) * (now - at) / (e.at - at) }
+            break
+        }
+        at = e.at
+        value = e.value
+    }
+    value
+}
+pub fn AudioParam_set_value(mut rt: js.Runtime, this: Handle, value: f32) { rt.host.slots.audio_destination_node.at[this.ix].value = value.to_f64() }
+priv fn schedule_gain(mut rt: js.Runtime, this: Handle, value: f32, at: f64, ramp: bool) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } {
+    if at < 0.0 { fail rt.range_error("Negative audio time") }
+    let n = rt.host.slots.audio_destination_node.at[this.ix].changes.len()
+    if n >= 65536 { fail rt.range_error("Too many gain changes") }
+    let i = rt.host.slots.audio_destination_node.at[this.ix].changes.find_index({ e => e.at > at }) ?? n
+    rt.host.slots.audio_destination_node.at[this.ix].changes.insert(i, GainChange { at, value: value.to_f64(), ramp }) catch { _ => fail rt.range_error("Too many gain changes") }
+    this
+}
+pub fn AudioParam_set_value_at_time(mut rt: js.Runtime, this: Handle, value: f32, at: f64) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } { schedule_gain(mut rt, this, value, at, false)? }
+pub fn AudioParam_linear_ramp_to_value_at_time(mut rt: js.Runtime, this: Handle, value: f32, at: f64) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } { schedule_gain(mut rt, this, value, at, true)? }
+pub fn AudioParam_cancel_scheduled_values(mut rt: js.Runtime, this: Handle, at: f64) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } {
+    if at < 0.0 { fail rt.range_error("Negative audio time") }
+    rt.host.slots.audio_destination_node.at[this.ix].changes.retain { e => e.at < at }
+    this
+}
+
+/// Decode the same complete PCM16 files accepted by HTMLMediaElement.
+/// Bound expansion before allocating channels and poll even on large inputs.
+priv fn decode_pcm(mut rt: js.Runtime, input: js.Value, rate: f64) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } {
+    let .Some(span) = js.platform_span(rt, input) else { fail html_error(mut rt, "DataCloneError") }
+    let info = pcm_wav_metadata(rt.buffers[span.0])
+    let .Some(w) = info else {
+        rt.detach_array_buffer(input)?
+        fail html_error(mut rt, "EncodingError")
+    }
+    let n = (w.frames.to_f64() * rate / w.sample_rate.to_f64()).to_u64()
+    if n == 0 || n > AUDIO_MAX_SAMPLES / w.channels.to_u64() {
+        rt.detach_array_buffer(input)?
+        fail html_error(mut rt, "EncodingError")
+    }
+    let h = AudioContext_create_buffer(mut rt, w.channels.to_i32(), n.to_i32(), rate.to_f32())?
+    for c in 0..w.channels.to_u64() {
+        let v = rt.host.slots.audio_buffer.at[h.ix].views[c]
+        let .Some(out) = rt.buffer_span(v) else { fail html_error(mut rt, "EncodingError") }
+        for i in 0..n {
+            if i % 4096 == 0 { rt.poll()? }
+            let pos = i.to_f64() * w.sample_rate.to_f64() / rate
+            let frame = std.num.min(pos.to_u64(), w.frames.to_u64()-1)
+            let next = std.num.min(frame+1, w.frames.to_u64()-1)
+            let a = w.offset + 2 * (frame * w.channels.to_u64() + c)
+            let b = w.offset + 2 * (next * w.channels.to_u64() + c)
+            let left = std.bytes.load_u16_le(rt.buffers[span.0], a).to_i16().to_f64()
+            let right = std.bytes.load_u16_le(rt.buffers[span.0], b).to_i16().to_f64()
+            let sample = (left + (right-left) * (pos-frame.to_f64())) / 32768.0
+            std.bytes.store_u32_le_slice(mut rt.buffers[out.0], out.1 + i*4, sample.to_f32().to_bits())
+        }
+    }
+    rt.detach_array_buffer(input)?
+    wrap_audio_buffer(mut rt, h)
+}
+pub fn AudioContext_decode_audio_data(mut rt: js.Runtime, this: Handle, input: js.Value) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } {
+    let rate = AudioContext_sample_rate(rt, this)
+    decode_pcm(mut rt, input, rate)?
+}
+pub fn OfflineAudioContext_decode_audio_data(mut rt: js.Runtime, this: Handle, input: js.Value) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } {
+    let rate = OfflineAudioContext_sample_rate(rt, this)
+    decode_pcm(mut rt, input, rate)?
+}
+
+pub fn AudioContext_create_media_element_source(mut rt: js.Runtime, this: Handle, node: base.NodeId) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } {
+    let i = media_ix(mut rt.host, node)
+    if rt.host.html_api.media[i].has_audio_source { fail html_error(mut rt, "InvalidStateError") }
+    rt.host.html_api.media[i].has_audio_source = true
+    let owner = wrap_offline_audio_context(mut rt, this)
+    let element = wrap_node(mut rt, node)
+    let h = add_audio_destination_node(mut rt, AudioDestinationNode { owner, element })
+    rt.host.slots.audio_destination_node.cls[h.ix] = CLS_MEDIA_ELEMENT_AUDIO_SOURCE_NODE
+    h
+}
+pub fn MediaElementAudioSourceNode_media_element(rt: js.Runtime, this: Handle) -> js.Value {
+    rt.host.slots.audio_destination_node.at[this.ix].element
+}
+pub fn MediaElementAudioSourceNode_connect(mut rt: js.Runtime, this: Handle, destination: js.Value) -> js.Value needs { jsjit.RunGenerated } fails { js.Throw } {
+    GainNode_connect(mut rt, this, destination)?
+}
+pub fn MediaElementAudioSourceNode_disconnect(mut rt: js.Runtime, this: Handle) {
+    GainNode_disconnect(mut rt, this)
+}

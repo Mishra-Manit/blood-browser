@@ -63,11 +63,55 @@ files.set('/rows.html', ['text/html; charset=utf-8', fs.readFileSync(path.join(R
 const octane = 'function BenchmarkSuite(){}function Benchmark(){}function alert(m){throw Error(m)}\n';
 files.set('/kernels.html', page([], fs.readdirSync(path.join(JS, 'kernels')).map((f) => `<script>(0,eval)(${JSON.stringify(read('kernels/' + f)).replaceAll('</', '<\\/')})</script>`).join('')
   + `<script>${octane}${read('fixtures/richards.js')};runRichards()</script><script>${octane}${read('fixtures/deltablue.js')};deltaBlue()</script>`));
-const own = http.createServer((q, r) => { const f = files.get(q.url); r.writeHead(f ? 200 : 404, { 'content-type': f ? f[0] : 'text/plain' }); r.end(f ? f[1] : ''); });
+// Exercise menu layout, editor pane replacement and binary uploads without
+// reading a user profile or contacting an application server.
+files.set('/workspace.html', page([], `<script>
+(async () => {
+  const root = document.querySelector('#root');
+  const file = new File([new Uint8Array(1024 * 1024)], 'clip.bin');
+  const form = new FormData();
+  form.append('media', file);
+  for (const body of [file, form]) {
+    const response = await fetch('/media', { method: 'POST', body });
+    if (!response.ok) throw Error('upload failed');
+  }
+  const menu = document.createElement('div');
+  menu.setAttribute('role', 'menu');
+  for (let i = 0; i < 4; i++) {
+    const item = document.createElement('button');
+    item.textContent = 'Layout ' + i;
+    item.onclick = () => {
+      root.innerHTML = Array.from({length: 80}, (_, n) =>
+        '<div class="row u-' + (n + i) + '"><span>Scene ' + n + '</span></div>').join('');
+      menu.remove();
+    };
+    menu.appendChild(item);
+  }
+  for (const button of Array.from(menu.children)) {
+    document.body.appendChild(menu);
+    if (!button.getBoundingClientRect().width) throw Error('hidden item');
+    button.click();
+    if (!root.lastElementChild.getBoundingClientRect().height) throw Error('hidden pane');
+  }
+  root.id = 'done';
+})();
+</script>`));
+const own = http.createServer(async (q, r) => {
+  if (q.method === 'POST' && q.url === '/media') {
+    let bytes = 0;
+    for await (const chunk of q) bytes += chunk.length;
+    r.writeHead(bytes >= 1024 * 1024 ? 204 : 400);
+    return r.end();
+  }
+  const f = files.get(q.url);
+  r.writeHead(f ? 200 : 404, { 'content-type': f ? f[0] : 'text/plain' });
+  r.end(f ? f[1] : '');
+});
 await new Promise((ok) => own.listen(0, '127.0.0.1', ok));
 
 const site = await serve(), base = `http://127.0.0.1:${own.address().port}`, work = [];
 for (const name of ['react', 'vue', 'jquery', 'lodash']) for (let i = 0; i < 4; i++) work.push([`${base}/${name}.html`, '--width', String([390, 768, 1280, 1920][i])]);
+for (const width of [390, 768, 1280, 1920]) work.push([`${base}/workspace.html`, '--width', String(width), '--wait-for', '#done']);
 work.push([`${base}/rows.html`], [`${base}/kernels.html`]);
 for (const p of generate().pages.filter((_, i) => i % 3 === 0)) work.push([site.url(p), '--width', String(p.width), '--height', String(p.height)]);
 let next = 0, failed = 0;

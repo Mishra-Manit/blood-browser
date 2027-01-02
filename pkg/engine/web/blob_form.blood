@@ -84,7 +84,18 @@ priv fn form_name(rt: js.Runtime, mut out: std.bytes.Bytes, s: str, index: u32) 
 /// `index` names the encoding of a form that isn't sent as UTF-8.
 priv fn multipart(mut rt: js.Runtime, h: Handle, index: u32 = NO_SLOT) -> (Vec<u8>, str) needs { jsjit.RunGenerated } fails { js.Throw } {
     let boundary = "----BloodForm${fetch_nonce(mut rt.host)}"
-    let out = std.bytes.Bytes.new()
+    // Reserve the known file payload once. Repeated references to the
+    // same File count separately against the encoded form limit.
+    let payload: u64 = 0
+    for e in rt.host.slots.form_data.at[h.ix].fields {
+        if e.1.is_string() { continue }
+        let r = unwrap(rt, e.1)
+        if r.cls != CLS_FILE { continue }
+        let size = rt.host.slots.blob.at[r.ix].data.len()
+        if size > rt.heap_limit - payload { fail rt.range_error("Form data too large") }
+        payload += size
+    }
+    let out = std.bytes.Bytes.with_capacity(std.num.min(rt.heap_limit, payload + 256 * rt.host.slots.form_data.at[h.ix].fields.len()))
     let disk: Vec<(u64, u64)> = []
     let files = false
     for e in rt.host.slots.form_data.at[h.ix].fields {

@@ -280,7 +280,7 @@ priv fn page_domain(mut c: Cdp, mut p: web.Page, session: u32, id: i64, method: 
         | "Page.setSPCTransactionMode" | "Page.setRPHRegistrationMode" => {}
         "Page.setBypassCSP" => p.host.tools.no_policies = j_bool(v, "enabled", false)
         "Page.crash" => { assert false }
-        "Page.startScreencast" | "Page.stopScreencast" | "Page.screencastFrameAck" => return .Some(cast_command(mut c, session, method, v)?)
+        "Page.startScreencast" | "Page.stopScreencast" | "Page.screencastFrameAck" => return .Some(cast_command(mut c, mut p, session, method, v)?)
         _ => fail unknown(method)
     }
     .Some("{}")

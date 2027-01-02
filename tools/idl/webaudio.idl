@@ -27,5 +27,57 @@ interface OfflineAudioContext {
   readonly attribute float sampleRate;
   AudioBuffer createBuffer(long numberOfChannels, long length, float sampleRate);
   AudioBufferSourceNode createBufferSource();
+  Promise<AudioBuffer> decodeAudioData(ArrayBuffer audioData);
   Promise<AudioBuffer> startRendering();
+};
+
+dictionary AudioContextOptions {
+  float sampleRate = 48000;
+};
+
+[Exposed=Window, Store=OfflineAudioContext]
+interface AudioContext : EventTarget {
+  attribute EventHandler onstatechange;
+  constructor(optional AudioContextOptions options = {});
+  readonly attribute float sampleRate;
+  readonly attribute double currentTime;
+  object getOutputTimestamp();
+  readonly attribute double outputLatency;
+  readonly attribute double baseLatency;
+  readonly attribute DOMString state;
+  readonly attribute AudioDestinationNode destination;
+  Promise<undefined> suspend();
+  Promise<undefined> resume();
+  Promise<undefined> close();
+  AudioBuffer createBuffer(long numberOfChannels, long length, float sampleRate);
+  Promise<AudioBuffer> decodeAudioData(ArrayBuffer audioData);
+  GainNode createGain();
+  MediaElementAudioSourceNode createMediaElementSource(HTMLMediaElement element);
+};
+
+dictionary GainOptions {
+  float gain = 1;
+};
+
+[Exposed=Window, Store=AudioDestinationNode]
+interface GainNode {
+  constructor(AudioContext context, optional GainOptions options = {});
+  readonly attribute AudioParam gain;
+  object connect(object destination);
+  undefined disconnect();
+};
+
+[Exposed=Window, Store=AudioDestinationNode]
+interface AudioParam {
+  attribute float value;
+  AudioParam setValueAtTime(float value, double startTime);
+  AudioParam linearRampToValueAtTime(float value, double endTime);
+  AudioParam cancelScheduledValues(double cancelTime);
+};
+
+[Exposed=Window, Store=AudioDestinationNode]
+interface MediaElementAudioSourceNode {
+  readonly attribute HTMLMediaElement mediaElement;
+  object connect(object destination);
+  undefined disconnect();
 };

@@ -79,7 +79,13 @@ priv fn body_unusable(rt: js.Runtime, body: js.Value) -> bool {
 priv fn extract_bytes(mut rt: js.Runtime, body: BodyInit) -> (Vec<u8>,str) needs { jsjit.RunGenerated } fails { js.Throw } {
     rt.host.network.body_files = .None
     match body {
-        .Blob(h) => (rt.host.slots.blob.at[h.ix].data.clone(),Blob_type(rt,h))
+        .Blob(h) => {
+            let size = rt.host.slots.blob.at[h.ix].data.len()
+            if rt.host.slots.blob.at[h.ix].disk && size > 0 {
+                rt.host.network.body_files = .Some([(0u64, size)])
+            }
+            (rt.host.slots.blob.at[h.ix].data.clone(), Blob_type(rt,h))
+        }
         .BufferSource(v) => {
             // BodyInit does not opt in to [AllowShared]. Check the backing
             // store even for views, before taking the byte snapshot.
@@ -98,14 +104,24 @@ priv fn extract_body(mut rt: js.Runtime, body: BodyInit, headers: js.Value) -> j
         if body_unusable(rt,v) { fail rt.type_error("Stream is locked or disturbed") }
         return v
     }
-    let (b,mime) = extract_bytes(mut rt,body)?
-    let h = value_handle(rt,headers)
-    if !mime.is_empty() && !Headers_has(mut rt,h,"content-type")? { Headers_set(mut rt,h,"content-type",mime)? }
-    let s = bytes_stream(mut rt,move b)?
+    let bytes = body_bytes(mut rt,body,headers)?
+    let s = bytes_stream(mut rt,move bytes)?
     wrap_readable_stream(mut rt,s)
 }
 
+priv fn body_bytes(mut rt: js.Runtime, body: BodyInit, headers: js.Value) -> Vec<u8> needs { jsjit.RunGenerated } fails { js.Throw } {
+    let (b,mime) = extract_bytes(mut rt,body)?
+    let h = value_handle(rt,headers)
+    if !mime.is_empty() && !Headers_has(mut rt,h,"content-type")? { Headers_set(mut rt,h,"content-type",mime)? }
+    move b
+}
+
 pub fn Request_new(mut rt: js.Runtime, input: RequestInfo, init: RequestInit) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } {
+    let unused: Vec<u8> = []
+    make_request(mut rt,input,init,false,mut unused)?
+}
+
+priv fn make_request(mut rt: js.Runtime, input: RequestInfo, init: RequestInit, direct: bool, mut upload: Vec<u8>) -> Handle needs { jsjit.RunGenerated } fails { js.Throw } {
     let r = match input {
         .Request(h) => rt.host.slots.request.at[h.ix].clone()
         .Usv(url) => Request { url:request_url(mut rt,url)? }
@@ -139,9 +155,15 @@ pub fn Request_new(mut rt: js.Runtime, input: RequestInfo, init: RequestInit) ->
     if (init.body.is_some() || r.body.is_object()) && r.method is "GET" | "HEAD" { fail rt.type_error("Request with GET/HEAD method cannot have body.") }
     if init.body is .Some(b) {
         r.streaming = b is .ReadableStream(_)
+        r.disk_parts = []
         r.blob_upload = b is .Blob(_)
         if r.streaming && (r.keepalive || init.duplex.is_none() || r.mode is .NoCors) { fail rt.type_error("Stream requires duplex: half, CORS or same-origin and no keepalive") }
-        r.body = extract_body(mut rt,b,r.headers)?
+        // Only fetch's private request can hand its snapshot straight to
+        // the transport. A constructed Request exposes a readable body.
+        if direct && (b is .Blob(_) | .FormData(_)) {
+            upload = body_bytes(mut rt,b,r.headers)?
+            r.body = js.NULL
+        } else { r.body = extract_body(mut rt,b,r.headers)? }
         if std.mem.take(mut rt.host.network.body_files) is .Some(parts) { r.blob_upload = true; r.disk_parts = move parts }
     } else if r.body.is_object() {
         if body_unusable(rt,r.body) { fail rt.type_error("Body already used") }

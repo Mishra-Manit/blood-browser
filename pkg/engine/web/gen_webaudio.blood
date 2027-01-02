@@ -36,33 +36,169 @@ pub fn call_webaudio(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool 
             11 => webaudio_11(mut rt, a)?
             12 => webaudio_12(mut rt, a)?
             13 => webaudio_13(mut rt, a)?
-            14 => webaudio_14(mut rt, a)?
+            // AudioParam.value
+            14 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_PARAM, web.CLS_AUDIO_PARAM)?
+                rt.ret = web.bind.number(web.AudioParam_value(rt, this))
+            }
+            15 => webaudio_15(mut rt, a)?
+            16 => webaudio_16(mut rt, a)?
+            17 => webaudio_17(mut rt, a)?
+            18 => webaudio_18(mut rt, a)?
+            19 => webaudio_19(mut rt, a)?
+            // AudioContext.sampleRate
+            22 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                rt.ret = web.bind.number(web.AudioContext_sample_rate(rt, this))
+            }
+            // AudioContext.currentTime
+            24 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                rt.ret = web.bind.number(web.AudioContext_current_time(rt, this))
+            }
+            // AudioContext.getOutputTimestamp
+            26 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                rt.ret = web.AudioContext_get_output_timestamp(mut rt, this)
+            }
+            // AudioContext.outputLatency
+            27 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                rt.ret = web.bind.number(web.AudioContext_output_latency())
+            }
+            // AudioContext.baseLatency
+            29 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                rt.ret = web.bind.number(web.AudioContext_base_latency())
+            }
+            // AudioContext.state
+            31 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                let r = web.AudioContext_state(rt, this)
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            // AudioContext.destination
+            33 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                let r = web.AudioContext_destination(mut rt, this)
+                rt.ret = web.wrap_audio_destination_node(mut rt, r)
+            }
+            35 => {
+                try {
+                    webaudio_35_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            36 => {
+                try {
+                    webaudio_36_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            37 => {
+                try {
+                    webaudio_37_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            38 => webaudio_38(mut rt, a)?
+            39 => {
+                try {
+                    webaudio_39_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            // AudioContext.createGain
+            40 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                let r = web.AudioContext_create_gain(mut rt, this)
+                rt.ret = web.wrap_audio_destination_node(mut rt, r)
+            }
+            41 => webaudio_41(mut rt, a)?
+            42 => webaudio_42(mut rt, a)?
+            // GainNode.gain
+            43 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_GAIN_NODE, web.CLS_GAIN_NODE)?
+                let r = web.GainNode_gain(rt, this)
+                rt.ret = web.wrap_audio_destination_node(mut rt, r)
+            }
+            45 => webaudio_45(mut rt, a)?
+            // GainNode.disconnect
+            46 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_GAIN_NODE, web.CLS_GAIN_NODE)?
+                web.GainNode_disconnect(mut rt, this)
+                rt.ret = js.UNDEFINED
+            }
+            // MediaElementAudioSourceNode.mediaElement
+            47 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_ELEMENT_AUDIO_SOURCE_NODE, web.CLS_MEDIA_ELEMENT_AUDIO_SOURCE_NODE)?
+                rt.ret = web.MediaElementAudioSourceNode_media_element(rt, this)
+            }
+            49 => webaudio_49(mut rt, a)?
+            // MediaElementAudioSourceNode.disconnect
+            50 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_ELEMENT_AUDIO_SOURCE_NODE, web.CLS_MEDIA_ELEMENT_AUDIO_SOURCE_NODE)?
+                web.MediaElementAudioSourceNode_disconnect(mut rt, this)
+                rt.ret = js.UNDEFINED
+            }
+            51 => webaudio_51(mut rt, a)?
             // OfflineAudioContext.destination
-            15 => {
+            52 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_OFFLINE_AUDIO_CONTEXT, web.CLS_OFFLINE_AUDIO_CONTEXT)?
                 let r = web.OfflineAudioContext_destination(mut rt, this)
                 rt.ret = web.wrap_audio_destination_node(mut rt, r)
             }
             // OfflineAudioContext.length
-            17 => {
+            54 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_OFFLINE_AUDIO_CONTEXT, web.CLS_OFFLINE_AUDIO_CONTEXT)?
                 rt.ret = web.bind.int(web.OfflineAudioContext_length(rt, this))
             }
             // OfflineAudioContext.sampleRate
-            19 => {
+            56 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_OFFLINE_AUDIO_CONTEXT, web.CLS_OFFLINE_AUDIO_CONTEXT)?
                 rt.ret = web.bind.number(web.OfflineAudioContext_sample_rate(rt, this))
             }
-            21 => webaudio_21(mut rt, a)?
+            58 => webaudio_58(mut rt, a)?
             // OfflineAudioContext.createBufferSource
-            22 => {
+            59 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_OFFLINE_AUDIO_CONTEXT, web.CLS_OFFLINE_AUDIO_CONTEXT)?
                 let r = web.OfflineAudioContext_create_buffer_source(mut rt, this)
                 rt.ret = web.wrap_audio_buffer_source_node(mut rt, r)
             }
-            23 => {
+            60 => {
                 try {
-                    webaudio_23_do(mut rt, a)?
+                    webaudio_60_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            61 => {
+                try {
+                    webaudio_61_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -138,9 +274,159 @@ priv fn webaudio_13(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated }
     rt.ret = js.UNDEFINED
 }
 
+/// set AudioParam.value
+@inline(never)
+priv fn webaudio_15(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    rt.ret = js.UNDEFINED
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_PARAM, web.CLS_AUDIO_PARAM)?
+    let v = web.bind.arg(rt, a, 0)
+    let x: f32 = web.bind.to_f32(mut rt, v)?
+    web.AudioParam_set_value(mut rt, this, x)
+    rt.ret = js.UNDEFINED
+}
+
+/// AudioParam.setValueAtTime
+@inline(never)
+priv fn webaudio_16(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_PARAM, web.CLS_AUDIO_PARAM)?
+    web.bind.need(mut rt, a, 2, "AudioParam.setValueAtTime")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: f32 = web.bind.to_f32(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: f64 = web.bind.to_f64(mut rt, v1)?
+    let r = web.AudioParam_set_value_at_time(mut rt, this, x0, x1)?
+    rt.ret = web.wrap_audio_destination_node(mut rt, r)
+}
+
+/// AudioParam.linearRampToValueAtTime
+@inline(never)
+priv fn webaudio_17(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_PARAM, web.CLS_AUDIO_PARAM)?
+    web.bind.need(mut rt, a, 2, "AudioParam.linearRampToValueAtTime")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: f32 = web.bind.to_f32(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: f64 = web.bind.to_f64(mut rt, v1)?
+    let r = web.AudioParam_linear_ramp_to_value_at_time(mut rt, this, x0, x1)?
+    rt.ret = web.wrap_audio_destination_node(mut rt, r)
+}
+
+/// AudioParam.cancelScheduledValues
+@inline(never)
+priv fn webaudio_18(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_PARAM, web.CLS_AUDIO_PARAM)?
+    web.bind.need(mut rt, a, 1, "AudioParam.cancelScheduledValues")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: f64 = web.bind.to_f64(mut rt, v0)?
+    let r = web.AudioParam_cancel_scheduled_values(mut rt, this, x0)?
+    rt.ret = web.wrap_audio_destination_node(mut rt, r)
+}
+
+/// new AudioContext
+@inline(never)
+priv fn webaudio_19(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    web.bind.need_new(mut rt, a, "AudioContext")?
+    let target = rt.new_target
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: web.AudioContextOptions = web.AudioContextOptions.from_js(mut rt, v0)?
+    let r = web.AudioContext_new(mut rt, x0)?
+    rt.ret = web.bind.construct_slot(mut rt, target, web.CLS_AUDIO_CONTEXT, r)?
+}
+
+/// AudioContext.suspend
+@inline(never)
+priv fn webaudio_35_do(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+    rt.ret = web.AudioContext_suspend(mut rt, this)?
+}
+
+/// AudioContext.resume
+@inline(never)
+priv fn webaudio_36_do(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+    rt.ret = web.AudioContext_resume(mut rt, this)?
+}
+
+/// AudioContext.close
+@inline(never)
+priv fn webaudio_37_do(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+    rt.ret = web.AudioContext_close(mut rt, this)?
+}
+
+/// AudioContext.createBuffer
+@inline(never)
+priv fn webaudio_38(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+    web.bind.need(mut rt, a, 3, "AudioContext.createBuffer")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: i32 = web.bind.to_i32(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: i32 = web.bind.to_i32(mut rt, v1)?
+    let v2 = web.bind.arg(rt, a, 2)
+    let x2: f32 = web.bind.to_f32(mut rt, v2)?
+    let r = web.AudioContext_create_buffer(mut rt, x0, x1, x2)?
+    rt.ret = web.wrap_audio_buffer(mut rt, r)
+}
+
+/// AudioContext.decodeAudioData
+@inline(never)
+priv fn webaudio_39_do(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+    web.bind.need(mut rt, a, 1, "AudioContext.decodeAudioData")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_buffer(mut rt, v0, "ArrayBuffer")?
+    rt.ret = web.AudioContext_decode_audio_data(mut rt, this, x0)?
+}
+
+/// AudioContext.createMediaElementSource
+@inline(never)
+priv fn webaudio_41(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+    web.bind.need(mut rt, a, 1, "AudioContext.createMediaElementSource")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: base.NodeId = web.bind.to_node(mut rt, v0, web.CLS_HTML_MEDIA_ELEMENT, web.CLS_HTML_MEDIA_ELEMENT_END)?
+    let r = web.AudioContext_create_media_element_source(mut rt, this, x0)?
+    rt.ret = web.wrap_audio_destination_node(mut rt, r)
+}
+
+/// new GainNode
+@inline(never)
+priv fn webaudio_42(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    web.bind.need_new(mut rt, a, "GainNode")?
+    web.bind.need(mut rt, a, 1, "GainNode")?
+    let target = rt.new_target
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: web.Handle = web.bind.to_slot(mut rt, v0, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.GainOptions = web.GainOptions.from_js(mut rt, v1)?
+    let r = web.GainNode_new(mut rt, x0, x1)
+    rt.ret = web.bind.construct_slot(mut rt, target, web.CLS_GAIN_NODE, r)?
+}
+
+/// GainNode.connect
+@inline(never)
+priv fn webaudio_45(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_GAIN_NODE, web.CLS_GAIN_NODE)?
+    web.bind.need(mut rt, a, 1, "GainNode.connect")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.GainNode_connect(mut rt, this, x0)?
+}
+
+/// MediaElementAudioSourceNode.connect
+@inline(never)
+priv fn webaudio_49(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_ELEMENT_AUDIO_SOURCE_NODE, web.CLS_MEDIA_ELEMENT_AUDIO_SOURCE_NODE)?
+    web.bind.need(mut rt, a, 1, "MediaElementAudioSourceNode.connect")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.MediaElementAudioSourceNode_connect(mut rt, this, x0)?
+}
+
 /// new OfflineAudioContext
 @inline(never)
-priv fn webaudio_14(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+priv fn webaudio_51(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
     web.bind.need_new(mut rt, a, "OfflineAudioContext")?
     web.bind.need(mut rt, a, 3, "OfflineAudioContext")?
     let target = rt.new_target
@@ -156,7 +442,7 @@ priv fn webaudio_14(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated }
 
 /// OfflineAudioContext.createBuffer
 @inline(never)
-priv fn webaudio_21(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+priv fn webaudio_58(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_OFFLINE_AUDIO_CONTEXT, web.CLS_OFFLINE_AUDIO_CONTEXT)?
     web.bind.need(mut rt, a, 3, "OfflineAudioContext.createBuffer")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -169,9 +455,19 @@ priv fn webaudio_21(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated }
     rt.ret = web.wrap_audio_buffer(mut rt, r)
 }
 
+/// OfflineAudioContext.decodeAudioData
+@inline(never)
+priv fn webaudio_60_do(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_OFFLINE_AUDIO_CONTEXT, web.CLS_OFFLINE_AUDIO_CONTEXT)?
+    web.bind.need(mut rt, a, 1, "OfflineAudioContext.decodeAudioData")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_buffer(mut rt, v0, "ArrayBuffer")?
+    rt.ret = web.OfflineAudioContext_decode_audio_data(mut rt, this, x0)?
+}
+
 /// OfflineAudioContext.startRendering
 @inline(never)
-priv fn webaudio_23_do(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
+priv fn webaudio_61_do(mut rt: js.Runtime, a: js.Args) needs { jsjit.RunGenerated } fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_OFFLINE_AUDIO_CONTEXT, web.CLS_OFFLINE_AUDIO_CONTEXT)?
     rt.ret = web.OfflineAudioContext_start_rendering(mut rt, this)?
 }

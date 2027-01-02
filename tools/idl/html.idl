@@ -2623,3 +2623,7 @@ interface TrackEvent : Event {
   readonly attribute any track;
 };
 dictionary TrackEventInit : EventInit { any track = null; };
+
+partial interface DataTransferItem {
+  object? webkitGetAsEntry();
+};

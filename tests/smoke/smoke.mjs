@@ -57,6 +57,8 @@ const server = http.createServer((req, res) => {
   else if (req.url === '/dir/page.html') send(200, 'text/html; charset=utf-8', PAGE);
   else if (req.url === '/dir/s/style.css') send(200, 'text/css', CSS);
   else if (req.url === '/js') send(200, 'text/html', JS);
+  else if (req.url === '/timing') send(200, 'text/html',
+    '<!doctype html><link rel="preload" as="script" href="/missing.js"><script src="/u.js"></script>');
   else if (req.url === '/text') send(200, 'text/markdown', 'word '.repeat(600), { 'content-security-policy': "default-src 'none'" });
   else if (req.url === '/kinds') send(200, 'text/html', KINDS);
   else if (req.url.startsWith('/u.js')) send(200, 'text/javascript', 'window.r=(window.r||[]).concat("\u0161".length)');
@@ -296,6 +298,10 @@ if (process.argv.includes('--js')) {
   `);
   check('js: cloned selects and options use defaults, not live selection',
     defaults.out.toString().trim() === '["A","B","A",true,"A","B",true,1,"B"]', defaults.out + defaults.err);
+  const timing = await run('eval', `${base}/timing`, '--wait-until', 'networkidle', '--script',
+    'performance.getEntriesByType("resource").map(e => e.initiatorType + ":" + e.responseStatus).sort().join(",")');
+  check('js: link preload failure and executed script have distinct initiators',
+    timing.out.toString().trim() === '"link:404,script:200"', timing.out + timing.err);
   const leaf = await run('eval', `${base}/js`, '--script', `let add=(a,b)=>a+b, sub=(a,b)=>a-b; [add(2,3),sub(2,3),add(2147483647,1),sub(-2147483648,1),add(1.5,2),add('x',2),[1,2147483647,1.5,'x'].map(x=>x+1).join(','),[-2147483648,1].map(x=>x-1).join(',')].join('|')`);
   check('js: numeric leaf add/sub, overflow, doubles and fallback', leaf.out.toString().trim() === '"5|-1|2147483648|-2147483649|3.5|x2|2,2147483648,2.5,x1|-2147483649,0"', leaf.out + leaf.err);
   const long = '<p id=p></p><script>for(let i=0;i<200;i++)alert("x");p.innerHTML="<span>1</span> ".repeat(100000);p.offsetHeight</script>';

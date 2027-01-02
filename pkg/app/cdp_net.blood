@@ -95,18 +95,6 @@ priv fn put_header(mut all: Vec<net.Header>, name: str, value: str) {
     all.push(net.Header { name: base.own(name), value: base.own(value) })
 }
 
-/// What clients may read of a request's body: as from Chrome, all but the contents of files from disk.
-priv fn shown_body(r: net.Request) -> Vec<u8> {
-    let out = std.bytes.Bytes.new()
-    let at: u64 = 0
-    for part in r.disk_parts {
-        if part.0 < at || part.0 + part.1 > r.body.len() { continue }
-        out.push_bytes(r.body[at..part.0])
-        at = part.0 + part.1
-    }
-    out.push_bytes(r.body[at..])
-    out.into_vec()
-}
 
 /// `whole`: for whoever holds the request, who gets all but files from disk.
 priv fn request_json(c: Cdp, p: web.Page, r: net.Request, most: u64 = std.u64.MAX, whole: bool = false) -> str {
@@ -124,7 +112,7 @@ priv fn request_json(c: Cdp, p: web.Page, r: net.Request, most: u64 = std.u64.MA
     let post = ""
     if !whole && (r.blob_upload || r.body.len() > most) { post = ",\"hasPostData\":true${if c.driver.session != 0 { ",\"postDataSize\":${r.body.len()}" } else { "" }}" }
     else if r.body.len() > 0 {
-        let body = shown_body(r)
+        let body = r.shown_body()
         let text = std.text.from_utf8_lossy(body)
         post = ",\"postData\":${q(text)},\"hasPostData\":true,\"postDataEntries\":[{\"bytes\":\"${std.enc.base64_str(body, .Standard)}\"}]"
     }
@@ -174,6 +162,7 @@ priv fn net_modes(mut c: Cdp, mut p: web.Page) {
     // Only disable_fetch settles owned pauses. A new hop can reuse an old
     // request id and still be waiting for request_started to check policy.
     p.host.io.tap.mode = if any_hold { .Hold } else { .Watch }
+    p.host.io.tap.omit_disk = c.driver.session == 0
     p.host.io.tap.bodies = bodies
 }
 
@@ -237,7 +226,7 @@ priv fn net_notes(mut c: Cdp, mut p: web.Page) needs { jsjit.RunGenerated } {
             .ProxyPrompt { id, challenge } => proxy_prompt(mut c, mut p, id, challenge)
             .Pause(id) => response_pause(mut c, mut p, id)
             .Buffered(id) => answer_reads(mut c, p, id.raw)
-            .Start { id, req, held, at } => request_started(mut c, mut p, id, req, held, at)
+            .Start { id, req, held, at } => request_started(mut c, mut p, id, move req, held, at)
             .Head { id, head, at, file_doc } => {
                 if head.status >= 400 { c.damaged = true }
                 if head.cookies || web.header(head, "set-cookie") != "" { p.host.tools.cookies_dirty = true }
@@ -379,13 +368,13 @@ priv fn hold_expired(p: web.Page, id: net.ReqId) -> bool {
     p.host.io.tap.strict_interception && !p.host.io.tap.held.any({ r => r.0 == id })
 }
 
-priv fn request_started(mut c: Cdp, mut p: web.Page, id: net.ReqId, req: net.Request, was_held: bool, at: f64) {
+priv fn request_started(mut c: Cdp, mut p: web.Page, id: net.ReqId, move req: net.Request, was_held: bool, at: f64) {
     let raw = id.raw
     let held = was_held && !hold_expired(p, id)
     if !c.net.synchronous && p.host.tools.sync_net.reported.remove(raw) is .Some(owner) {
         let home = c.frame_of_doc(owner.1)
         c.net.reqs.insert(raw, ReqRec { id: "${c.id[..6]}.$raw", frame: home, loader: c.frames[home].loader.clone(),
-            url: req.url.clone(), kind: kind_of(req.dest), req: req.clone(), body: std.bytes.Bytes.new() })
+            url: req.url.clone(), kind: kind_of(req.dest), req: move req, body: std.bytes.Bytes.new() })
         return
     }
     // A service worker's traffic is for the sessions of the worker, or nobody's.
@@ -469,12 +458,12 @@ priv fn request_started(mut c: Cdp, mut p: web.Page, id: net.ReqId, req: net.Req
         let frame_field = if req.probe.is_some() { "" } else { address.clone() }
         c.emit_in(frame, .Network, "Network.requestWillBeSent", "{\"requestId\":\"$name\",\"loaderId\":\"$network_loader\",\"documentURL\":${q(doc_url)},\"request\":$rj,\"timestamp\":${num(started)},\"wallTime\":${num(at / 1000.0)},\"initiator\":$initiator$redirect,\"type\":\"$network_kind\"$frame_field${if req.from_css { ",\"fromStyle\":true" } else { "" }},\"hasUserGesture\":false}")
     }
-    let rec = ReqRec { started, id: name.clone(), frame, loader, url: req.url.clone(), kind: kind.clone(), req: req.clone(), body: std.bytes.Bytes.new() }
+    let blocked = held && c.net.blocked.any({ b => glob(b, req.url) })
+    let rec = ReqRec { started, id: name.clone(), frame, loader, url: req.url.clone(), kind: kind.clone(), req: move req, body: std.bytes.Bytes.new() }
     if held { match_fetch(c, mut rec, fetch_frame, service != 0) }
     c.net.reqs.insert(raw, move rec)
     if !held { return }
-    for b in c.net.blocked {
-        if !glob(b, req.url) { continue }
+    if blocked {
         if !hold_expired(p, id) { answer_failed(mut p, id, "net::ERR_BLOCKED_BY_CLIENT") }
         return
     }
@@ -717,8 +706,8 @@ priv fn network_command(mut c: Cdp, mut p: web.Page, session: u32, method: str, 
         "Network.getRequestPostData" => {
             let raw = find_request(c, j_str(v, "requestId")) ?? fail cdp_fail("No resource with given id was found")
             let .Some(r) = c.net.reqs.get_view(raw) else { fail cdp_fail("No resource with given id was found") }
-            if r.req.body.is_empty() { fail cdp_fail("No post data available for the request") }
-            let body = shown_body(r.req)
+            let body = r.req.shown_body()
+            if body.is_empty() { fail cdp_fail("No post data available for the request") }
             if (try std.text.from_utf8_slice(body)).is_err() {
                 return .Some("{\"postData\":\"${std.enc.base64_str(body, .Standard)}\",\"base64Encoded\":true}")
             }

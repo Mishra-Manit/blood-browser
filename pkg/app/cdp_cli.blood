@@ -119,6 +119,8 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
                 c.page.memory_limit = bytes
             }
             "--allow-origin" => {
+                if !serve || !cdp_mode || webdriver_mode { fail bad("--allow-origin requires serve --cdp") }
+                c.page.web_only = true
                 let site = exact_origin(value)?
                 if c.page.allow_origins.len() >= 128 { fail bad("At most 128 allowed origins") }
                 c.page.allow_origins.push(site)

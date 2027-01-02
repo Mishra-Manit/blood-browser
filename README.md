@@ -216,6 +216,119 @@ browser.quit()
 
 </details>
 
+### Restrict a DevTools server
+
+```sh
+blood-browser serve --cdp --allow-origin http://localhost:3000 --allow-origin ws://localhost:3000
+```
+
+Repeat `--allow-origin` for each permitted HTTP(S) or WebSocket origin. Scheme and port matter.
+This limits page requests and redirects, disables file navigation and downloads, and keeps
+explicit file inputs available to the trusted automation client. Leave the option out for
+the standard upstream behavior. Keep the DevTools endpoint private. The rule applies to
+this browser server only.
+
+### Check file uploads locally
+
+Run `node tests/smoke/uploads.mjs /path/to/blood-browser` from a project with
+`@playwright/test` installed. Pass `chromium` instead of the binary path to compare.
+The test uses a private loopback server and a temporary 8 MiB file. Timings include
+the server checking the received bytes. The multipart case sends two copies.
+Direct fetch calls with a File or FormData avoid an intermediate JavaScript stream.
+Constructed Requests still expose a readable, cloneable body.
+The [profile-guided build](bench/pgo/README.md) exercises both upload paths
+and menu interactions at four widths. Use the pinned inputs in
+`bench/js/fixtures.lock` and the matching LLVM profiling runtime.
+
+### Matrix screenshots on one Blood server
+
+Use a Playwright connection to the same Blood server as agent-browser. The helper opens
+one to four independent contexts, waits for each view's checks, then requests all PNGs
+together. It closes only those contexts. It does not copy a logged-in tab. Supply each
+view's own Playwright storage state when needed. Run this from your test project with
+`@playwright/test` installed, using the endpoint from `agent-browser get cdp-url`.
+
+```js
+import { chromium } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
+import { captureMatrix } from './tools/matrix.mjs';
+
+const browser = await chromium.connectOverCDP(process.env.BLOOD_CDP_URL);
+try {
+  const widths = [390, 768, 1024, 1440];
+  const shots = await captureMatrix(browser, widths.map(width => ({
+    url: 'http://localhost:3001/projects',
+    viewport: { width, height: 900 },
+    async ready(page) {
+      await page.getByRole('button', { name: 'New project' }).waitFor({ timeout: 10000 });
+    }
+  })));
+  for (const [i, { png, failedResponses }] of shots.entries()) {
+    if (failedResponses.length) throw Error(JSON.stringify(failedResponses));
+    await writeFile('projects-' + widths[i] + '.png', png);
+  }
+} finally {
+  await browser.close();
+}
+```
+
+Navigation waits for DOMContentLoaded. Loopback navigation defaults to 90 seconds.
+Other navigation and readiness checks default to 30 seconds. Pass a positive
+`timeout` in milliseconds per view to override both. In `ready`, wait for the actual data, images or
+interaction result being proved and throw or return false on a wrong account or redirect. A slow unrelated
+image need not block the check. Navigation failures, uncaught page errors and failed checks
+reject the group. Inspect `failedResponses` for HTTP errors observed through capture.
+Each entry gives the status, path without query parameters and the resource timing
+initiator when unambiguous. A `link` may be a preload. Verify the actual interaction
+and check the server logs before deciding how to handle the failed request.
+Results follow input order. Shared accounts can still change the same server data.
+Run `node tests/smoke/matrix.mjs "$BLOOD_CDP_URL"` against a dedicated test server.
+
+### Finish a recording
+
+Keep the same agent-browser session, namespace and environment used for recording.
+Run `node tools/finish-recording.mjs 'document.querySelector("dialog[open]")?.getBoundingClientRect().width > 0'`
+with a predicate for the actual result. Include menu closure if relevant. The helper
+waits for finite animations and a stable result over multiple frame intervals, then stops the
+recording even on failure. Inspect the last encoded frame before using the clip.
+
+### Linux VM images
+
+After installing fonts, run `tools/prepare-fonts.sh /path/to/blood-browser` once while
+building the image, as the browser user with its normal HOME and XDG_CACHE_HOME. Keep
+the generated `blood-browser/fonts.idx` under that user's cache root in the image.
+Blood validates installed file paths, sizes and modification times on startup. This
+avoids scanning every installed font on the first page of each VM. It needs no
+network service or recurring job. Running it before every test moves the cost into setup.
+
+### Short video checks on a local test server
+
+This fork includes an opt-in adapter for agent-browser. Ordinary sessions leave it off.
+Use Node 22+, FFmpeg and a fresh Blood session. The command must open, exercise and close the session
+before it exits. Use the exact origin the page will open.
+
+```sh
+node tests/smoke/video.mjs /path/to/blood-browser
+node tools/video/run.mjs http://localhost:3001 bash my-local-video-test.sh
+```
+
+The first command starts its own Blood server and tests synthetic clips. The second passes an init
+script to the command via `AGENT_BROWSER_INIT_SCRIPTS`. As usual, select Blood through the
+agent-browser wrapper or set `AGENT_BROWSER_CDP` to the port of a running Blood server.
+
+The adapter overrides video methods in the test page. It reads the actual same-origin file or VOD
+segments, pipes their bytes to a loopback FFmpeg helper and displays decoded frames through the
+video poster. Call `play()` or `load()` explicitly. Check the pixels with `drawImage(video, ...)`
+after a frame callback or seek. Only use trusted local fixtures. One silent clip at a time, up to
+10 seconds and 8 MiB, sampled at 6 fps and scaled to fit 320 × 180. Use a fast-start MP4, WebM,
+or an unencrypted HLS media playlist with up to 16 MPEG-TS segments.
+
+The silent AudioContext supports clock, gain and media source controls and
+PCM16 WAV decoding. This opt-in adapter also decodes short local MP4 and WebM
+audio as mono PCM. It never opens a sound device.
+This checks player controls and frame changes. Use Chromium for native playback, audio, precise
+timing, hls.js, adaptive streaming and production delivery.
+
 ## Docker
 
 ```sh
@@ -234,7 +347,7 @@ The startup log shows the file path, not the token itself.
 
 It's early, and it's moving fast. Not there yet:
 
-- **Audio and video** don't play.
+- **Native audio and video** are unavailable. The [local video adapter](#short-video-checks-on-a-local-test-server) is for tests only.
 - **Sites that block bots** will block this one too. It gives its own name and doesn't hide.
 - **Very heavy web apps** can be slow.
 - **Windows x64** has an experimental [native CLI build](#windows-x64). For the full CLI use WSL or Docker. Intel Macs can use Docker.

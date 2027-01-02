@@ -486,6 +486,7 @@ test "HTML: DataTransfer exposes a live FileList consumed by form controls" {
     check_html(mut rt, r"x.files=dt.files; x.files===dt.files && x.value==='C:\\fakepath\\a.txt' && x.checkValidity() && new FormData(f).get('upload')===file")?
     rt.collect()
     check_html(mut rt, "dt.clearData(); dt.items[0].getAsFile()===file && dt.items.length===1")?
+    check_html(mut rt, "dt.items[0].webkitGetAsEntry()===null && dt.items.add(\"text\",\"text/plain\").webkitGetAsEntry()===null")?
     check_html(mut rt, "dt.items.remove(0); !x.checkValidity() && dt.files.length===0")?
     }
 }

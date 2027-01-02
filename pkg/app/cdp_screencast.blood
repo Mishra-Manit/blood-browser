@@ -18,6 +18,7 @@ priv struct Cast {
     /// What the last one showed, and when it was taken.
     marks: u64 = 0
     hash: u64 = 0
+    delivered: u64 = 0
     at: u64 = 0
 }
 
@@ -26,7 +27,7 @@ priv const CAST_GAP: u64 = 33_000_000
 /// Drawing on a canvas leaves no trace in the document, so look again this often.
 priv const CAST_LOOK: u64 = 250_000_000
 
-priv fn cast_command(mut c: Cdp, session: u32, method: str, v: std.json.Value) -> str fails { CdpError } {
+priv fn cast_command(mut c: Cdp, mut p: web.Page, session: u32, method: str, v: std.json.Value) -> str needs { std.tasks.Tasks } fails { CdpError } {
     match method {
         "Page.startScreencast" => {
             let format = j_str(v, "format")
@@ -39,7 +40,18 @@ priv fn cast_command(mut c: Cdp, session: u32, method: str, v: std.json.Value) -
                 every: std.f64.max(1.0, j_num(v, "everyNthFrame", 1.0)).to_u64(), most: std.f64.clamp(j_num(v, "maxFramesInFlight", 2.0), 1.0, 60.0).to_u64()
             })
         }
-        "Page.stopScreencast" => c.casts.retain { x => x.session != session }
+        "Page.stopScreencast" => {
+            // Stop can race the frame interval. Flush a changed view before
+            // replying, without waiting for an acknowledgement from a closing client.
+            if c.casts.find_index({ x => x.session == session }) is .Some(i) {
+                if c.frames[0].seen.commit && c.casts[i].waiting < c.casts[i].most {
+                    c.casts[i].every = 1
+                    c.casts[i].hash = c.casts[i].delivered
+                    cast_one(mut c, mut p, i, 0)
+                }
+                c.casts.retain { x => x.session != session }
+            }
+        }
         _ => for x in mut c.casts { if x.session == session && x.waiting > 0 { x.waiting -= 1 } }
     }
     "{}"
@@ -70,14 +82,28 @@ priv fn cast_tick(mut c: Cdp, mut p: web.Page) -> u64 needs { std.tasks.Tasks } 
     if c.casts.is_empty() { return std.u64.MAX }
     let now = std.perf.now_ns()
     if !c.frames[0].seen.commit { return now + CAST_GAP }
-    let marks = page_marks(mut p)
+    // Acknowledgements and page events can arrive just before a frame is due.
+    // Keep that deadline instead of sleeping another full interval each time.
+    let next = now + CAST_GAP
+    let marks: Option<u64> = .None
     for i in 0..c.casts.len() {
         let x: view Cast = c.casts[i]
-        if x.waiting >= x.most || now < x.at + CAST_GAP { continue }
-        if x.sent > 0 && x.marks == marks && now < x.at + CAST_LOOK { continue }
-        cast_one(mut c, mut p, i, marks)
+        if x.waiting >= x.most { continue }
+        if now < x.at + CAST_GAP {
+            next = std.num.min(next, x.at + CAST_GAP)
+            continue
+        }
+        if marks.is_none() { marks = .Some(page_marks(mut p)) }
+        let current = marks ?? 0
+        if x.sent > 0 && x.marks == current && now < x.at + CAST_LOOK { continue }
+        cast_one(mut c, mut p, i, current)
+        // A large frame can take longer than CAST_GAP. If the next turn
+        // starts with an overdue cast, Page.pump never advances animation
+        // or timer callbacks. Leave time for the page after a slow paint.
+        let end = std.perf.now_ns()
+        if end >= c.casts[i].at + CAST_GAP { c.casts[i].at = end }
     }
-    now + CAST_GAP
+    std.num.max(next, std.perf.now_ns() + 1_000_000)
 }
 
 priv fn cast_one(mut c: Cdp, mut p: web.Page, i: u64, marks: u64) needs { std.tasks.Tasks } {
@@ -95,9 +121,9 @@ priv fn cast_one(mut c: Cdp, mut p: web.Page, i: u64, marks: u64) needs { std.ta
     if c.casts[i].height > 0.0 { fit = std.f64.min(fit, c.casts[i].height / (size.h * was).to_f64()) }
     p.host.o.scale = was * fit.to_f32()
     let clip = base.Rect { x: p.host.view.scroll.x, y: p.host.view.scroll.y, w: size.w, h: size.h }
+    c.casts[i].at = std.perf.now_ns()
     let shot = try screenshot(mut p, clip, false)
     p.host.o.scale = was
-    c.casts[i].at = std.perf.now_ns()
     c.casts[i].marks = marks
     let raster.Bitmap { w, h, px } = match move shot { .Ok(m) => move m, .Err(_) => return }
     let hash = std.bytes.load_u64_le(std.hash.blake3(px), 0)
@@ -107,6 +133,7 @@ priv fn cast_one(mut c: Cdp, mut p: web.Page, i: u64, marks: u64) needs { std.ta
     if (c.casts[i].seen - 1) % c.casts[i].every != 0 { return }
     let img = image.Image { w, h, pixels: move px }
     let bytes = try { if c.casts[i].jpeg { image.jpeg_encode(img, c.casts[i].quality)? } else { image.png_encode(img)? } } catch { _ => return }
+    c.casts[i].delivered = hash
     c.casts[i].sent += 1
     c.casts[i].waiting += 1
     let session = c.casts[i].session

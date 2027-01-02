@@ -152,20 +152,19 @@ priv fn Io.h1_send(mut io: Io, ci: u32, j: u32) needs { std.sys.Net, std.sys.Pol
         push_http_field(mut m,h,io.jobs[ji].req)
     }
     m.push_str("\r\n")
-    if !io.jobs[ji].preflight && !io.jobs[ji].req.body.is_empty() {
-        if has_header(headers, "expect") {
-            io.conns[c].continue_ns = io.now + SEC
-            io.soon(io.conns[c].continue_ns)
-        } else { m.push_bytes(io.jobs[ji].req.body) }
+    let body = !io.jobs[ji].preflight && !io.jobs[ji].req.body.is_empty()
+    if body && has_header(headers, "expect") {
+        io.conns[c].continue_ns = io.now + SEC
+        io.soon(io.conns[c].continue_ns)
     }
     io.jobs[ji].sent = move headers
     io.conns[c].job = j
     io.conns[c].method = if io.jobs[ji].preflight { "OPTIONS" } else { io.jobs[ji].method.clone() }
     io.conns[c].reading = .Head
     io.conns[c].scan = 0
-    io.jobs[ji].phase = .Sent
-    io.job_alive(ji)
+    io.job_sent(ji)
     io.conn_put(c, m)
+    if body && io.conns[c].continue_ns == 0 { io.put_body(c, ji) }
     let _ = io.conn_flush(ci)
 }
 
@@ -194,8 +193,7 @@ priv fn Io.h2_send(mut io: Io, ci: u32, j: u32) -> bool needs { std.sys.Net, std
         io.jobs[ji].upload_open = true
         io.emit(.UploadReady(io.jobs[ji].id))
     }
-    io.jobs[ji].phase = .Sent
-    io.job_alive(ji)
+    io.job_sent(ji)
     let _ = io.conn_flush(ci)
     true
 }
@@ -477,6 +475,24 @@ pub fn Io.wire_eof(mut io: Io, ci: u32, why: str) needs { std.sys.Fs, std.sys.Ne
 }
 
 
+/// For large cleartext uploads, send from the replayable snapshot once
+/// headers are on the wire. Queue only the unsent suffix on backpressure.
+/// Both TLS layers still need conn_put to seal their records.
+priv fn Io.put_body(mut io: Io, c: u64, j: u64) needs { std.sys.Net, std.sys.Poll } {
+    let bytes = std.bytes.Bytes.from_vec(std.mem.take(mut io.jobs[j].req.body))
+    let sent: u64 = 0
+    if bytes.len() >= 65536 && io.conns[c].inner.is_empty() && io.conns[c].outer.is_empty() &&
+        !io.conns[c].fd.is_empty_linear() && io.conn_send(c) && io.conns[c].tx.is_empty() {
+        while sent < bytes.len() {
+            let .Ok(n) = try write_packet(io.conns[c].fd, bytes, sent) else { break }
+            if n == 0 { break }
+            sent += n
+        }
+    }
+    if sent < bytes.len() { io.conn_put(c, bytes.view_of()[sent..]) }
+    io.jobs[j].req.body = bytes.into_vec()
+}
+
 /// A silent peer gets the body after one second; a final response cancels it.
 pub fn Io.continue_upload(mut io: Io, ci: u32) needs { std.sys.Net, std.sys.Poll, std.sys.Random } {
     let c = ci.to_u64()
@@ -484,8 +500,7 @@ pub fn Io.continue_upload(mut io: Io, ci: u32) needs { std.sys.Net, std.sys.Poll
     io.conns[c].continue_ns = 0
     let j = io.conns[c].job
     if j == NONE { return }
-    let bytes = io.jobs[j.to_u64()].req.body.clone()
-    io.conn_put(c, bytes)
+    io.put_body(c, j.to_u64())
     let _ = io.conn_flush(ci)
 }
 
@@ -513,4 +528,18 @@ pub fn Io.upload_chunk(mut io: Io, id: ReqId, bytes: [u8], last: bool)
     if !last { io.emit(.UploadReady(id)) }
     io.conn_put(ci.to_u64(),out)
     let _ = io.conn_flush(ci)
+}
+
+/// A dev server may compile a route on its first visit. Extend only the
+/// first-byte wait for an allowlisted local document. The normal body,
+/// connection and explicit request deadlines remain in force.
+priv fn Io.job_sent(mut io: Io, ji: u64) {
+    io.jobs[ji].phase = .Sent
+    let job: view Job = io.jobs[ji]
+    let cold = !io.config.allow_origins.is_empty() && job.req.dest == .Document &&
+        job.method == "GET" && !job.preflight && (job.url.host is "localhost" | "127.0.0.1" | "[::1]")
+    if cold && io.config.timeout_ms == 30_000 {
+        io.jobs[ji].idle_ns = io.now + 90_000_000_000
+        io.soon(io.jobs[ji].idle_ns)
+    } else { io.job_alive(ji) }
 }

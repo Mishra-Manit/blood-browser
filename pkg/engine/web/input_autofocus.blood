@@ -136,6 +136,9 @@ priv fn focus_target(mut h: Host, n: base.NodeId) -> base.NodeId {
 }
 
 priv fn focus_request(mut rt: js.Runtime, n: base.NodeId, options: FocusOptions) needs { jsjit.RunGenerated } {
+    // A repeated focus on the same control needs no style flush.
+    // A shadow host can delegate focus to another element.
+    if n.is_some() && n == input_focused(rt.host) && rt.host.doc.at(n).shadow.is_none() { return }
     let target = focus_target(mut rt.host, n)
     if target.is_none() || target == input_focused(rt.host) { return }
     if !modal_focusable(rt.host, active_modal(rt.host.doc), target) { return }

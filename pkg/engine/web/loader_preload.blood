@@ -70,7 +70,7 @@ priv fn speculate(mut h: Host, move req: net.Request, declared: bool = false) {
     let item = Preload { url: req.url.clone(), dest: req.dest, mode: req.mode, credentials: req.credentials,
         id: net.ReqId { raw: 0 } }
     h.view.spec.entries.push(move item)
-    let id = h.request(move req, .Preload(i))
+    let id = h.request(move req, .Preload(i), false, declared)
     h.view.spec.entries[i].id = id
 }
 

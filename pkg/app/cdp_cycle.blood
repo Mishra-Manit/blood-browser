@@ -288,7 +288,7 @@ priv fn serve_assignment(q: Crew, out: std.sync.Sink<Vec<u8>>, mut line: Line, m
     if !(j_str(v, "op") is "open" | "install") { return 0 }
     let config = std.json.decode<CdpPageConfig>(j_at(v, "config").encode()) ?? return 0
     config.timezone = std.sys.Env.var("TZ") ?? ""
-    let job = Job { native_depth: NATIVE_DEPTH, allow_private: config.private_networks, allow_file: config.files }
+    let job = Job { native_depth: NATIVE_DEPTH, allow_private: config.private_networks, allow_file: config.files && !config.web_only }
     set_network(mut job, config)
     let settings = net_config(job) ?? return 0
     settings.block_requests = config.block_requests.clone()
